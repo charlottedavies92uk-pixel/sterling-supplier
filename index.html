@@ -27,15 +27,21 @@ input,select{width:100%;padding:14px;margin:8px 0;border-radius:12px;border:0;ba
 .passWrap input{padding-right:50px}
 .eyeBtn{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:0;font-size:22px;cursor:pointer}
 .listBox{background:#1a1a1a;padding:15px;border-radius:14px;width:100%;margin-top:12px;text-align:left;border:1px solid var(--main)}
-.listBox h3{margin:0 0 8px;color:var(--main);font-size:15px}
+.listBox h3{margin:0 0 8px;color:var(--main);font-size:15px;cursor:pointer}
 .listBox p{margin:6px 0;font-size:14px}
+#listContent{display:none}
+.label{font-size:13px;opacity:.8;text-align:left;width:100%;margin-top:4px}
 </style></head>
 <body>
 
 <div id="loginScreen">
-<h2 style="color:var(--main);margin-bottom:2px">STERLING SUPPLIER</h2><p>Sign in with Phone</p>
+<h2 style="color:var(--main);margin-bottom:2px">STERLING SUPPLIER</h2><p>Sign in with Email, Phone & Password</p>
 <div class="ledBar" id="ledBar"></div>
+<p class="label">📧 Email</p>
+<input id="emailInput" type="email" placeholder="you@gmail.com">
+<p class="label">📞 Phone</p>
 <input id="phoneInput" placeholder="08123456789">
+<p class="label">🔒 Password</p>
 <div class="passWrap">
 <input id="passInput" type="password" placeholder="Password">
 <button class="eyeBtn" onclick="togglePass()" type="button">👁️</button>
@@ -46,7 +52,8 @@ input,select{width:100%;padding:14px;margin:8px 0;border-radius:12px;border:0;ba
 <button class="btn" style="background:#222;color:#fff;margin-top:10px" onclick="registerFingerprint()">🫆 REGISTER FINGERPRINT</button>
 <p id="loginMsg" class="small"></p>
 <div class="listBox">
-<h3>✨ Wetin Dey Inside:</h3>
+<h3 onclick="toggleList()">✨ Wetin Dey Inside: <span id="listArrow">▼ Tap to Show</span></h3>
+<div id="listContent">
 <p>💰 <b>Wallet Balance</b> - See your Mele balance live</p>
 <p>🏦 <b>Free Virtual Account</b> - Fund wallet by transfer</p>
 <p>⚡ <b>Buy Data</b> - MTN, Airtel, Glo, 9mobile</p>
@@ -55,7 +62,8 @@ input,select{width:100%;padding:14px;margin:8px 0;border-radius:12px;border:0;ba
 <p>🎨 <b>10 LED Colours</b> - Dey blink on their own</p>
 <p>👁️ <b>Show Password</b> - Tap eye to see password</p>
 <p>🫆 <b>Fingerprint Login</b> - Login with finger, no password</p>
-<p>🔒 <b>Secure Login</b> - Phone + Password, saved for you</p>
+<p>🔒 <b>Secure Login</b> - Email + Phone + Password + Confirm Email</p>
+</div>
 </div>
 </div>
 
@@ -84,59 +92,93 @@ const SUPABASE_URL="https://afzoikrwrrnzgvtosocx.supabase.co";
 const SUPABASE_KEY="sb_publishable_kwqGmb4UBw0causggr_xgg_xJ8iOvYb";
 const supabaseClient=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let currentUser=null;
+let currentPhone='';
 function togglePass(){let p=document.getElementById('passInput');p.type=p.type==='password'?'text':'password';}
-// FINGERPRINT - WebAuthn + Supabase
+function toggleList(){let c=document.getElementById('listContent');let a=document.getElementById('listArrow');if(c.style.display==='block'){c.style.display='none';a.innerText='▼ Tap to Show';}else{c.style.display='block';a.innerText='▲ Tap to Hide';}}
 function bufToB64(b){return btoa(String.fromCharCode(...new Uint8Array(b)))}
 function b64ToBuf(s){let bin=atob(s);let a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i);return a.buffer}
 async function registerFingerprint(){
   let phone=document.getElementById('phoneInput').value.trim();
-  if(!phone) return alert('Put phone first, then register finger');
+  let email=document.getElementById('emailInput').value.trim();
+  let key=phone||email;
+  if(!key) return alert('Put email or phone first, then register finger');
   try{
     if(!window.PublicKeyCredential) return alert('Your phone browser no support fingerprint');
     let challenge=crypto.getRandomValues(new Uint8Array(32));
-    let cred=await navigator.credentials.create({publicKey:{challenge,rp:{name:"Sterling Supplier"},user:{id:new TextEncoder().encode(phone),name:phone,displayName:phone},pubKeyCredParams:[{alg:-7,type:"public-key"},{alg:-257,type:"public-key"}],authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required"},timeout:60000,attestation:"none"}});
-    let save={id:cred.id,rawId:bufToB64(cred.rawId),phone:phone};
-    localStorage.setItem('sterling_finger_'+phone,JSON.stringify(save));
-    localStorage.setItem('sterling_finger_last',phone);
-    // Save to Supabase if logged in
-    if(currentUser){try{await supabaseClient.from('supplier_users').upsert({id:currentUser.id,phone:phone,passkey_credential:JSON.stringify(save)});}catch(e){}}
+    let cred=await navigator.credentials.create({publicKey:{challenge,rp:{name:"Sterling Supplier"},user:{id:new TextEncoder().encode(key),name:key,displayName:key},pubKeyCredParams:[{alg:-7,type:"public-key"},{alg:-257,type:"public-key"}],authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required"},timeout:60000,attestation:"none"}});
+    let save={id:cred.id,rawId:bufToB64(cred.rawId),phone:phone,email:email};
+    localStorage.setItem('sterling_finger_'+key,JSON.stringify(save));
+    localStorage.setItem('sterling_finger_last',key);
+    if(currentUser){try{await supabaseClient.from('supplier_users').upsert({id:currentUser.id,phone:phone,email:email,passkey_credential:JSON.stringify(save)});}catch(e){}}
     alert('Fingerprint registered! ✅ Next time tap LOGIN WITH FINGERPRINT');
   }catch(e){alert('Fingerprint fail: '+e.message)}
 }
 async function loginWithFingerprint(){
-  let phone=document.getElementById('phoneInput').value.trim()||localStorage.getItem('sterling_finger_last')||'';
-  if(!phone) return alert('Put phone first');
-  let saved=localStorage.getItem('sterling_finger_'+phone);
-  if(!saved) return alert('No fingerprint for this phone yet. Login with password first, then tap REGISTER FINGERPRINT');
+  let phone=document.getElementById('phoneInput').value.trim();
+  let email=document.getElementById('emailInput').value.trim();
+  let key=phone||email||localStorage.getItem('sterling_finger_last')||'';
+  if(!key) return alert('Put email or phone first');
+  let saved=localStorage.getItem('sterling_finger_'+key);
+  if(!saved) return alert('No fingerprint for this account yet. Login with password first, then tap REGISTER FINGERPRINT');
   try{
     let data=JSON.parse(saved);
     let challenge=crypto.getRandomValues(new Uint8Array(32));
     let assertion=await navigator.credentials.get({publicKey:{challenge,rpId:location.hostname,allowCredentials:[{id:b64ToBuf(data.rawId),type:"public-key"}],userVerification:"required",timeout:60000}});
     if(assertion){
       document.getElementById('loginMsg').innerText='Fingerprint verified ✅ Loading wallet...';
-      // If user don login before with Supabase, we show wallet directly
-      // Else ask to login with password once to link Supabase session
       let {data:ses}=await supabaseClient.auth.getSession();
-      if(ses.session){currentUser=ses.session.user;checkLogin();}
+      if(ses.session){currentUser=ses.session.user;currentPhone=data.phone||phone;checkLogin();}
       else{
-        // Finger verified on device, allow to enter - we still need Supabase session, so try to show wallet UI
         document.getElementById('loginScreen').style.display='none';
-        document.getElementById('userPhone').innerText='Logged in with Fingerprint: '+phone;
-        // Try auto virtual account with phone
-        currentUser={id:phone,email:'supplier'+phone+'@gmail.com'};
+        document.getElementById('userPhone').innerText='Logged in with Fingerprint: '+(data.email||'')+' | '+(data.phone||'');
+        currentUser={id:key,email:data.email||email};currentPhone=data.phone||phone;
         getMyVirtual();getRealBalance();
       }
     }
   }catch(e){alert('Fingerprint fail: '+e.message)}
 }
-async function checkLogin(){const {data}=await supabaseClient.auth.getSession();if(!data.session){document.getElementById('loginScreen').style.display='flex';}else{currentUser=data.session.user;document.getElementById('loginScreen').style.display='none';document.getElementById('userPhone').innerText='Logged in: '+currentUser.email.split('@')[0];getMyVirtual();getRealBalance();}}
-async function doSignup(){const phone=document.getElementById('phoneInput').value.trim();const pass=document.getElementById('passInput').value.trim();if(!phone||!pass) return alert('Put phone + password');document.getElementById('loginMsg').innerText='Creating account + Virtual Account...';const email="supplier"+phone.replace(/[^0-9]/g,'')+"@gmail.com";const {data,error}=await supabaseClient.auth.signUp({email,password:pass});if(error) return alert(error.message);try{await fetch('/.netlify/functions/mele-create-virtual',{method:'POST',body:JSON.stringify({phone,user_id:data.user.id})});}catch(e){}alert('Welcome! Login now. After login, tap REGISTER FINGERPRINT');checkLogin();}
-async function doLogin(){const phone=document.getElementById('phoneInput').value.trim();const pass=document.getElementById('passInput').value.trim();const email="supplier"+phone.replace(/[^0-9]/g,'')+"@gmail.com";const {error}=await supabaseClient.auth.signInWithPassword({email,password:pass});if(error) return alert(error.message);checkLogin();}
-async function doLogout(){await supabaseClient.auth.signOut();location.reload();}
-async function getMyVirtual(){try{let r=await fetch('/.netlify/functions/mele-create-virtual',{method:'POST',body:JSON.stringify({phone:currentUser.email.split('@')[0],user_id:currentUser.id,action:'get'})});let d=await r.json();if(d.account_number){document.getElementById('vaNumber').innerText=d.account_number+' - '+ (d.account_name||'');document.getElementById('vaBank').innerText=d.bank||'Mele Virtual Account';}}catch(e){}}
+async function checkLogin(){const {data}=await supabaseClient.auth.getSession();if(!data.session){document.getElementById('loginScreen').style.display='flex';}else{currentUser=data.session.user;currentPhone=currentUser.user_metadata?.phone||localStorage.getItem('sterling_phone')||'';document.getElementById('loginScreen').style.display='none';document.getElementById('userPhone').innerText='Logged in: '+currentUser.email+' | '+currentPhone;getMyVirtual();getRealBalance();}}
+async function doSignup(){
+  const email=document.getElementById('emailInput').value.trim();
+  const phone=document.getElementById('phoneInput').value.trim();
+  const pass=document.getElementById('passInput').value.trim();
+  if(!email||!phone||!pass) return alert('Put Email + Phone + Password, all 3');
+  if(!email.includes('@')) return alert('Put correct email');
+  document.getElementById('loginMsg').innerText='Creating account... Check your email to confirm...';
+  const {data,error}=await supabaseClient.auth.signUp({email,password:pass,options:{data:{phone:phone},[STRIPPED]
+  if(error) return alert(error.message);
+  localStorage.setItem('sterling_phone',phone);
+  currentPhone=phone;
+  try{await supabaseClient.from('supplier_users').insert([{email:email,phone:phone}]);}catch(e){}
+  try{await fetch('/.netlify/functions/mele-create-virtual',{method:'POST',body:JSON.stringify({phone:phone,email:email,user_id:data.user?.id||phone})});}catch(e){}
+  if(data.user && !data.session){
+    alert('Check your email! 📧 We don send confirmation link to '+email+' — tap the link for email, then come back to LOGIN');
+    document.getElementById('loginMsg').innerText='Check your email to confirm: '+email;
+  } else {
+    alert('Welcome! Login now. After login, tap REGISTER FINGERPRINT');
+    checkLogin();
+  }
+}
+async function doLogin(){
+  const email=document.getElementById('emailInput').value.trim();
+  const phone=document.getElementById('phoneInput').value.trim();
+  const pass=document.getElementById('passInput').value.trim();
+  if(!email||!pass) return alert('Put Email + Password to login. Phone go save for virtual account.');
+  const {data,error}=await supabaseClient.auth.signInWithPassword({email,password:pass});
+  if(error){
+    if(error.message.toLowerCase().includes('confirm')||error.message.toLowerCase().includes('not confirmed')||error.message.toLowerCase().includes('email not confirmed')){
+      return alert('Your email never confirm yet! 📧 Go check your email, tap confirm link, then LOGIN again.');
+    }
+    return alert(error.message);
+  }
+  if(phone) localStorage.setItem('sterling_phone',phone);
+  currentPhone=phone;
+  checkLogin();
+}
+async function doLogout(){await supabaseClient.auth.signOut();localStorage.removeItem('sterling_phone');location.reload();}
+async function getMyVirtual(){try{let r=await fetch('/.netlify/functions/mele-create-virtual',{method:'POST',body:JSON.stringify({phone:currentPhone||currentUser.email,user_id:currentUser.id,email:currentUser.email,action:'get'})});let d=await r.json();if(d.account_number){document.getElementById('vaNumber').innerText=d.account_number+' - '+ (d.account_name||'');document.getElementById('vaBank').innerText=d.bank||'Mele Virtual Account';}}catch(e){}}
 const colors=[{name:'Sterling Green',c:'#00e676'},{name:'Gold',c:'#FFD700'},{name:'Purple',c:'#A855F7'},{name:'Blue',c:'#3B82F6'},{name:'Pink',c:'#EC4899'},{name:'Orange',c:'#FF6B00'},{name:'Red',c:'#FF2D2D'},{name:'Teal',c:'#00D4C8'},{name:'Lime',c:'#A3E635'},{name:'Royal Violet',c:'#7C3AED'}];
-let ci=0;
-function nextColor(){ci=(ci+1)%colors.length;applyColor();}
+let ci=0;function nextColor(){ci=(ci+1)%colors.length;applyColor();}
 function applyColor(){document.documentElement.style.setProperty('--main',colors[ci].c);let el=document.getElementById('cName');if(el) el.innerText=colors[ci].name;localStorage.setItem('sterlingColor',ci);}
 function buildLEDs(){let html='';colors.forEach((col,i)=>{html+=`<div class="led" style="background:${col.c};box-shadow:0 0 12px ${col.c};animation-delay:${i*0.12}s"></div>`});let a=document.getElementById('ledBar');if(a) a.innerHTML=html;let b=document.getElementById('ledBar2');if(b) b.innerHTML=html;}
 buildLEDs();
