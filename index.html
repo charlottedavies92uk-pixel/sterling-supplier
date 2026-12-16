@@ -3,7 +3,7 @@
 <title>Sterling Supplier</title>
 <style>
 :root{--main:#00e676;--bg:#0a0a0a;--card:#1a1a1a}
-body{font-family:Arial;background:var(--bg);color:#fff;margin:0;transition:0.3s}
+body{font-family:Arial;background:var(--bg);color:#fff;margin:0}
 .top{padding:22px;text-align:center;background:linear-gradient(135deg,var(--main),#111);border-radius:0 0 25px 25px}
 .top h1{margin:0;font-size:26px;letter-spacing:2px}
 .top p{opacity:.8;margin:5px}
@@ -13,21 +13,32 @@ body{font-family:Arial;background:var(--bg);color:#fff;margin:0;transition:0.3s}
 .tabs button.active{color:#000;background:var(--main)}
 .page{display:none;padding:15px}
 .page.active{display:block}
-.card{background:var(--card);padding:20px;border-radius:18px;margin-bottom:14px;box-shadow:0 5px 20px rgba(0,0,0,.4)}
+.card{background:var(--card);padding:20px;border-radius:18px;margin-bottom:14px}
 .big{font-size:36px;font-weight:900;color:var(--main)}
 input,select{width:100%;padding:14px;margin:8px 0;border-radius:12px;border:0;background:#222;color:#fff;font-size:16px}
 .btn{width:100%;padding:16px;border:0;border-radius:14px;background:var(--main);color:#000;font-weight:900;font-size:17px}
 .small{font-size:13px;opacity:.7}
+#loginScreen{display:flex;position:fixed;inset:0;background:#0a0a0a;z-index:9999;flex-direction:column;align-items:center;justify-content:center;padding:20px}
 </style></head>
 <body>
-<div class="top"><h1>STERLING SUPPLIER</h1><p>Mele Data & Airtime • Fyn Well Well</p><button class="colorBtn" onclick="nextColor()">🎨 CHANGE COLOUR — <span id="cName">Sterling Green</span></button></div>
+
+<div id="loginScreen">
+<h2 style="color:var(--main)">STERLING SUPPLIER</h2><p>Sign in with Phone</p>
+<input id="phoneInput" placeholder="08123456789">
+<input id="passInput" type="password" placeholder="Password">
+<button class="btn" onclick="doLogin()">LOGIN</button><br>
+<button class="btn" style="background:#fff" onclick="doSignup()">CREATE ACCOUNT - Get Free Virtual Account</button>
+<p id="loginMsg" class="small"></p>
+</div>
+
+<div class="top"><h1>STERLING SUPPLIER</h1><p>Mele Data & Airtime • Fyn Well Well</p><p class="small" id="userPhone"></p><button class="colorBtn" onclick="nextColor()">🎨 CHANGE COLOUR — <span id="cName">Sterling Green</span></button><br><br><button onclick="doLogout()" style="padding:8px 16px;border-radius:20px;border:0;background:#222;color:#fff;">Logout</button></div>
 <div class="tabs">
 <button id="t1" class="active" onclick="show('wallet')">💰 WALLET</button>
 <button id="t2" onclick="show('supplier')">⚡ SUPPLIER</button>
 </div>
 <div id="wallet" class="page active">
 <div class="card"><p>Mele Wallet Balance</p><div class="big" id="bal">Loading...</div><p class="small" id="balInfo">Connecting to Mele...</p></div>
-<div class="card"><h3>Fund Wallet</h3><p class="small">Transfer to your Mele virtual account. Balance go show here.</p><button class="btn" onclick="getRealBalance()">REFRESH BALANCE</button></div>
+<div class="card"><h3>Your Virtual Account</h3><p class="small">Transfer to this account to fund wallet.</p><p><b id="vaNumber">Creating your account...</b></p><p class="small" id="vaBank"></p><button class="btn" onclick="getMyVirtual()">SHOW MY VIRTUAL ACCOUNT</button></div>
 <div class="card"><h3>History</h3><p id="hist">No transaction yet</p></div>
 </div>
 <div id="supplier" class="page">
@@ -39,24 +50,21 @@ input,select{width:100%;padding:14px;margin:8px 0;border-radius:12px;border:0;ba
 <input id="phone" placeholder="Phone e.g 080...">
 <button class="btn" onclick="buy()">BUY NOW ⚡</button><p id="msg"></p></div>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-const colors=[
-{name:'Sterling Green',c:'#00e676'},
-{name:'Gold',c:'#FFD700'},
-{name:'Purple',c:'#A855F7'},
-{name:'Blue',c:'#3B82F6'},
-{name:'Pink',c:'#EC4899'},
-{name:'Orange',c:'#FF6B00'},
-{name:'Red',c:'#FF2D2D'},
-{name:'Teal',c:'#00D4C8'},
-{name:'Lime',c:'#A3E635'},
-{name:'Royal Violet',c:'#7C3AED'}];
-let ci=0;
-function nextColor(){ci=(ci+1)%colors.length;document.documentElement.style.setProperty('--main',colors[ci].c);document.getElementById('cName').innerText=colors[ci].name;localStorage.setItem('sterlingColor',ci);}
-let saved=localStorage.getItem('sterlingColor');if(saved){ci=parseInt(saved);document.documentElement.style.setProperty('--main',colors[ci].c);document.getElementById('cName').innerText=colors[ci].name;}
+const SUPABASE_URL="https://afzoikrwrrnzgvtosocx.supabase.co";
+const SUPABASE_KEY="sb_publishable_kwqGmb4UBw0causggr_xgg_xJ8iOvYb";
+const supabaseClient=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+let currentUser=null;
+async function checkLogin(){const {data}=await supabaseClient.auth.getSession();if(!data.session){document.getElementById('loginScreen').style.display='flex';}else{currentUser=data.session.user;document.getElementById('loginScreen').style.display='none';document.getElementById('userPhone').innerText='Logged in: '+currentUser.email.split('@')[0];getMyVirtual();getRealBalance();}}
+async function doSignup(){const phone=document.getElementById('phoneInput').value.trim();const pass=document.getElementById('passInput').value.trim();if(!phone||!pass) return alert('Put phone + password');document.getElementById('loginMsg').innerText='Creating account + Virtual Account...';const email=phone.replace(/[^0-9]/g,'')+"@supplier.sterling.com";const {data,error}=await supabaseClient.auth.signUp({email,password:pass});if(error) return alert(error.message);try{await fetch('/.netlify/functions/mele-create-virtual',{method:'POST',body:JSON.stringify({phone,user_id:data.user.id})});}catch(e){}alert('Welcome! Login now');checkLogin();}
+async function doLogin(){const phone=document.getElementById('phoneInput').value.trim();const pass=document.getElementById('passInput').value.trim();const email=phone.replace(/[^0-9]/g,'')+"@supplier.sterling.com";const {error}=await supabaseClient.auth.signInWithPassword({email,password:pass});if(error) return alert(error.message);checkLogin();}
+async function doLogout(){await supabaseClient.auth.signOut();location.reload();}
+async function getMyVirtual(){try{let r=await fetch('/.netlify/functions/mele-create-virtual',{method:'POST',body:JSON.stringify({phone:currentUser.email.split('@')[0],user_id:currentUser.id,action:'get'})});let d=await r.json();if(d.account_number){document.getElementById('vaNumber').innerText=d.account_number+' - '+ (d.account_name||'');document.getElementById('vaBank').innerText=d.bank||'Mele Virtual Account';}}catch(e){}}
+const colors=[{name:'Sterling Green',c:'#00e676'},{name:'Gold',c:'#FFD700'},{name:'Purple',c:'#A855F7'},{name:'Blue',c:'#3B82F6'},{name:'Pink',c:'#EC4899'},{name:'Orange',c:'#FF6B00'},{name:'Red',c:'#FF2D2D'},{name:'Teal',c:'#00D4C8'},{name:'Lime',c:'#A3E635'},{name:'Royal Violet',c:'#7C3AED'}];let ci=0;function nextColor(){ci=(ci+1)%colors.length;document.documentElement.style.setProperty('--main',colors[ci].c);document.getElementById('cName').innerText=colors[ci].name;localStorage.setItem('sterlingColor',ci);}let saved=localStorage.getItem('sterlingColor');if(saved){ci=parseInt(saved);document.documentElement.style.setProperty('--main',colors[ci].c);document.getElementById('cName').innerText=colors[ci].name;}
 function show(p){document.querySelectorAll('.page').forEach(e=>e.classList.remove('active'));document.querySelectorAll('.tabs button').forEach(e=>e.classList.remove('active'));document.getElementById(p).classList.add('active');document.getElementById(p==='wallet'?'t1':'t2').classList.add('active');}
 function chg(){let t=document.getElementById('type').value;document.getElementById('dataBox').style.display=t==='data'?'block':'none';document.getElementById('airBox').style.display=t==='airtime'?'block':'none';}
 async function getRealBalance(){document.getElementById('bal').innerText='Loading...';try{let r=await fetch('/.netlify/functions/mele',{method:'POST',body:JSON.stringify({action:'balance'})});let d=await r.json();document.getElementById('bal').innerText='₦ '+(d.balance||d.wallet||JSON.stringify(d).slice(0,80));document.getElementById('balInfo').innerText='Live from Mele';}catch(e){document.getElementById('bal').innerText='Connect Mele Function';}}
 async function buy(){let t=document.getElementById('type').value;let phone=document.getElementById('phone').value;if(!phone){alert('Put phone number');return}document.getElementById('msg').innerText='Processing...';let body={action:t==='data'?'buy-data':'buy-airtime',network:parseInt(document.getElementById('network').value),phone:phone,plan:parseInt(document.getElementById('plan').value),amount:parseInt(document.getElementById('amt').value||100)};let r=await fetch('/.netlify/functions/mele',{method:'POST',body:JSON.stringify(body)});let d=await r.text();document.getElementById('msg').innerText=d.slice(0,300);getRealBalance();}
-getRealBalance();
+checkLogin();
 </script></body></html>
